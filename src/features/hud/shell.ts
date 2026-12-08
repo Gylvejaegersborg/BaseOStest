@@ -57,6 +57,17 @@ export function setDotWindowOn(on: boolean) {
   }
 }
 
+/** Synchronize shell dot visibility without changing its current state. */
+export async function setShellDotMode(on: boolean): Promise<void> {
+  setDotWindowOn(on)
+  await tauriInvoke()?.('set_dot_mode', { on })
+}
+
+/** Open a local BaseSpace route in the system browser, leaving the HUD window intact. */
+export async function openShellRouteInBrowser(path: string): Promise<void> {
+  await tauriInvoke()?.('open_in_browser', { path })
+}
+
 /** Whether this page is where the operator is: a shell window that's showing, or the focused browser tab. The
  *  page in front claims a push-to-talk final at once; others wait a moment, so they only answer when nothing in
  *  front does. */

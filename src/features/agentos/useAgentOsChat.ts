@@ -9,11 +9,11 @@ import {
   setSessionFocus,
   type AgentOsImage,
   type AgentOsSessionFocus,
-  sendTurn,
   subscribeToSessionEvents,
   type AgentOsSession,
 } from './sessionClient'
 import { startUiBridge } from './uiBridge'
+import { useAgentOsStream } from './useAgentOsStream'
 
 export interface ChatMessage {
   id: string
@@ -69,6 +69,7 @@ function toChatMessages(history: { role: string; content: string }[]): ChatMessa
  * useAgentOsAgents/useTeamState/useDiscordBridge elsewhere in this repo.
  */
 export function useAgentOsChat(agentId: string, preferredSessionId?: string | null, opts?: { sessionTitle?: string }) {
+  const stream = useAgentOsStream()
   const [connection, setConnection] = useState<ChatConnection>('connecting')
   const [errorText, setErrorText] = useState('')
   const [sessions, setSessions] = useState<AgentOsSession[]>([])
@@ -76,7 +77,6 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [streaming, setStreaming] = useState(false)
   const [workingOn, setWorkingOn] = useState<string | null>(null)
-  const [streamingText, setStreamingText] = useState('')
   // Bumped to try the bootstrap again after a failure.
   const [retry, setRetry] = useState(0)
 
@@ -161,13 +161,6 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
       if (e.type === 'agent.turn.start') {
         setStreaming(true)
         setWorkingOn(null)
-        setStreamingText('')
-      } else if (e.type === 'agent.turn.delta') {
-        // Real incremental text — see agent-os's agent-loop.ts/model.ts:
-        // this is the actual provider-level stream, not a simulated
-        // typing effect. Appended live, ahead of the durable
-        // session.message refreshHistory() picks up once the turn ends.
-        setStreamingText((t) => t + String(e.payload.delta ?? ''))
       } else if (e.type === 'tool.call.start') {
         setWorkingOn(String(e.payload.name ?? 'a tool'))
       } else if (e.type === 'tool.call.end') {
@@ -179,12 +172,10 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
       } else if (e.type === 'agent.turn.end') {
         setStreaming(false)
         setWorkingOn(null)
-        setStreamingText('')
         refreshHistory(sessionId)
       } else if (e.type === 'session.status.changed' && e.payload.status === 'cancelled') {
         setStreaming(false)
         setWorkingOn(null)
-        setStreamingText('')
         refreshHistory(sessionId)
       }
     })
@@ -206,7 +197,7 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
       setStreaming(true)
 
       try {
-        await sendTurn(id, text, planMode, images, options)
+        await stream.send({ sessionId: id, message: text, planMode, images, options })
       } catch (err) {
         setMessages((m) => [
           ...m,
@@ -221,18 +212,19 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
         refreshSessions().catch(() => {})
       }
     },
-    [connection, refreshHistory, refreshSessions],
+    [connection, refreshHistory, refreshSessions, stream.send],
   )
 
   const cancel = useCallback(async () => {
     const id = sessionIdRef.current
     if (!id) return
+    stream.cancel()
     try {
       await cancelChatSession(id, 'user requested stop')
     } catch {
       /* best-effort — the SSE session.status.changed handler above also catches a successful cancel */
     }
-  }, [])
+  }, [stream.cancel])
 
   const newSession = useCallback(async () => {
     if (connection !== 'ready') return
@@ -275,7 +267,10 @@ export function useAgentOsChat(agentId: string, preferredSessionId?: string | nu
   )
 
   return {
-    connection, errorText, sessions, sessionId, messages, streaming, workingOn, streamingText,
+    connection, errorText, sessions, sessionId, messages, streaming: streaming || stream.streaming, workingOn, streamingText: stream.responseText,
+    streamStatus: stream.status, thinkingTrace: stream.thinkingTrace, uiSpec: stream.uiSpec,
+    approvalRequired: stream.approvalRequired, resolveInlineApproval: stream.resolveInlineApproval,
+    contextState: stream.contextState, thinkingMode: stream.thinkingMode, setThinkingMode: stream.setThinkingMode,
     send, cancel, newSession, switchSession, rename, setFocus,
   }
 }

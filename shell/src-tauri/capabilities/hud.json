@@ -6,5 +6,5 @@
   "remote": {
     "urls": ["http://localhost:5173/*", "http://127.0.0.1:5173/*"]
   },
-  "permissions": ["core:default", "allow-capture-screen", "allow-show-mode", "allow-hide-window", "allow-window-visible"]
+  "permissions": ["core:default", "allow-capture-screen", "allow-show-mode", "allow-hide-window", "allow-window-visible", "allow-sensor-start", "allow-sensor-stop", "allow-sensor-pause", "allow-sensor-mark-cooldown"]
 }

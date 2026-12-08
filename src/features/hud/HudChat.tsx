@@ -102,6 +102,12 @@ export function HudChat({ hud, onClose }: { hud: Hud; onClose: () => void }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-1.5 text-[11px] text-dim">
+        <span className="rounded-full border border-line px-2 py-0.5">Spark-X2.6-4B · Slot 0 · {chat.streamStatus}</span>
+        <button type="button" onClick={() => chat.setThinkingMode(chat.thinkingMode === 'fast' ? 'deep' : 'fast')} className="rounded-full border border-line px-2 py-0.5 hover:text-text">
+          {chat.thinkingMode === 'fast' ? 'Fast' : 'Deep'}
+        </button>
+        {chat.contextState && <span className="max-w-36 truncate" title={chat.contextState.ocrSnippet}>{chat.contextState.activeApp}{chat.contextState.ocrSnippet ? ' · OCR' : ''}</span>}
+        {chat.approvalRequired && <span className="text-amber">Approval needed: {chat.approvalRequired.toolName}</span>}
         {hud.serves ? (
           <button
             type="button"

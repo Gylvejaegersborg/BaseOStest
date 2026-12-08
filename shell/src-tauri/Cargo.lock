@@ -252,12 +252,16 @@ name = "basespace-hud"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "image",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",
+ "tokio",
+ "windows",
  "xcap",
 ]
 

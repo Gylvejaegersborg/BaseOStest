@@ -97,6 +97,72 @@ export interface AgentOsTurnOptions {
   enableUi?: boolean
 }
 
+export interface AgentOsContextState {
+  activeApp: string
+  windowTitle: string
+  saliencyScore: number
+  ocrSnippet: string
+  recentEntities: string[]
+  updatedAt: string
+}
+export type AgentOsThinkingMode = 'fast' | 'deep'
+export type AgentOsChatStreamEvent =
+  | { type:'status'; status:string; detail?:string; model?:string; slot?:number }
+  | { type:'token'; text:string }
+  | { type:'thinking_token'; text:string }
+  | { type:'ui_spec'; response:string }
+  | { type:'approval_required'; approvalId:string; toolName:string; args:Record<string,unknown>; reason:string }
+  | { type:'done'; result:AgentOsTurnResult }
+  | { type:'cancelled'; result:AgentOsTurnResult }
+  | { type:'error'; message:string }
+
+/** Parses one POST/fetch SSE chat response. The browser owns the AbortSignal;
+ * aborting it closes the gateway stream and cancels the active Agent-OS turn. */
+export async function streamAgentOsTurn(input:{sessionId:string;message:string;contextState?:AgentOsContextState|null;thinkingMode:AgentOsThinkingMode;planMode?:boolean;images?:AgentOsImage[];openui?:boolean;openuiPrompt?:string;enableUi?:boolean}, signal:AbortSignal, onEvent:(event:AgentOsChatStreamEvent)=>void):Promise<AgentOsTurnResult>{
+  if(!BASE)throw new Error('agent-os gateway not configured')
+  const response=await fetch(`${BASE}/api/chat/stream`,{
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify(input),signal:AbortSignal.any([signal,AbortSignal.timeout(120000)]),
+  })
+  if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error((body as {error?:string})?.error??`agent-os gateway ${response.status} on /api/chat/stream`)}
+  if(!response.body)throw new Error('agent-os gateway returned no chat stream')
+  const reader=response.body.getReader(),decoder=new TextDecoder()
+  let buffer='',eventName='message',data:string[]=[]
+  let result:AgentOsTurnResult|undefined
+  const dispatch=()=>{
+    if(!data.length){eventName='message';return}
+    const raw=data.join('\n');data=[]
+    let parsed:unknown
+    try{parsed=JSON.parse(raw)}catch{parsed={text:raw}}
+    const p=parsed&&typeof parsed==='object'?parsed as Record<string,unknown>:{text:String(parsed)}
+    if(eventName==='done'){
+      result=(p.result&&typeof p.result==='object'?p.result:p) as AgentOsTurnResult
+      onEvent({type:'done',result})
+    }else if(eventName==='cancelled'){
+      result=(p.result&&typeof p.result==='object'?p.result:p) as AgentOsTurnResult
+      onEvent({type:'cancelled',result})
+    }else if(eventName==='error')onEvent({type:'error',message:String(p.message??'Agent-OS stream failed')})
+    else if(eventName==='token')onEvent({type:'token',text:String(p.text??'')})
+    else if(eventName==='thinking_token')onEvent({type:'thinking_token',text:String(p.text??'')})
+    else if(eventName==='status')onEvent({type:'status',status:String(p.status??'working'),...(typeof p.detail==='string'?{detail:p.detail}:{}),...(typeof p.model==='string'?{model:p.model}:{}),...(typeof p.slot==='number'?{slot:p.slot}:{})})
+    else if(eventName==='ui_spec')onEvent({type:'ui_spec',response:String(p.response??'')})
+    else if(eventName==='approval_required')onEvent({type:'approval_required',approvalId:String(p.approvalId??''),toolName:String(p.toolName??''),args:p.args&&typeof p.args==='object'?p.args as Record<string,unknown>:{},reason:String(p.reason??'Approval required')})
+    eventName='message'
+  }
+  const parseLine=(line:string)=>{
+    if(line===''){dispatch();return}
+    if(line.startsWith(':'))return
+    if(line.startsWith('event:'))eventName=line.slice(6).trim()
+    else if(line.startsWith('data:'))data.push(line.slice(5).replace(/^ /,''))
+  }
+  try{
+    while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const lines=buffer.split(/\r?\n/);buffer=lines.pop()??'';for(const line of lines)parseLine(line)}
+    buffer+=decoder.decode();if(buffer)parseLine(buffer);dispatch()
+  }finally{reader.releaseLock()}
+  if(!result)throw new Error('Agent-OS chat stream ended before a completion event')
+  return result
+}
+
 export function sendTurn(
   sessionId: string,
   userMessage: string,

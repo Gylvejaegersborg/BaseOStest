@@ -34,6 +34,7 @@ export type RendererKind = Payload['kind']
 export interface LauncherContext {
   close: () => void
   navigate: (to: string) => void
+  openInBrowser: (to: string) => void
   copy: (text: string) => void
   toast: (text: string) => void
   /** Replace the query, e.g. a chip that prefills "timer ". */

@@ -84,7 +84,10 @@ const pageCommands: Command[] = SECTIONS.map((s) => ({
     hint: s.blurb,
     icon: s.icon,
     payload: { kind: 'row' },
-    actions: [{ id: 'open', label: 'Open', run: (ctx) => ctx.navigate(s.route) }],
+    actions: [
+      { id: 'open-hud', label: 'Open in HUD', run: (ctx) => ctx.navigate(s.route) },
+      { id: 'open-browser', label: 'Open in app', run: (ctx) => (ctx.openInBrowser(s.route), 'keep-open') },
+    ],
   }),
 }))
 

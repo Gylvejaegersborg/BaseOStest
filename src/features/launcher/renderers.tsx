@@ -49,8 +49,18 @@ function useNow(active: boolean, every = 250): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!active) return
+    const refresh = () => setNow(Date.now())
+    refresh()
     const t = window.setInterval(() => setNow(Date.now()), every)
-    return () => window.clearInterval(t)
+    // Tauri may throttle a hidden webview's timers. Recompute from the absolute
+    // end time as soon as the launcher becomes visible/focused again.
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [active, every])
   return now
 }

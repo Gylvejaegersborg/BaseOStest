@@ -50,18 +50,18 @@ export function HudDot({ hud, fixed = false }: { hud: Hud; fixed?: boolean }) {
       aria-live="polite"
     >
       <div className={cn('relative flex items-start gap-2', flip && 'flex-row-reverse')} style={flip ? { transform: 'translateX(calc(-100% + 16px))' } : undefined}>
-        <div className="relative mt-0.5 h-4 w-4 shrink-0">
+        <div className="relative mt-0.5 h-6 w-6 shrink-0">
           {(phase === 'listening' || phase === 'thinking') && !reduce && (
             <motion.span
-              className={cn('absolute inset-0 rounded-full', phase === 'listening' ? 'bg-accent-2/60' : 'bg-accent-4/50')}
+              className={cn('absolute inset-0 rounded-full', phase === 'listening' ? 'bg-accent-2/70' : 'bg-accent-4/60')}
               animate={{ scale: [1, 2.2], opacity: [0.7, 0] }}
               transition={{ duration: phase === 'listening' ? 0.9 : 1.4, repeat: Infinity, ease: 'easeOut' }}
             />
           )}
           <span
             className={cn(
-              'absolute inset-0 rounded-full border shadow-[0_0_12px_rgba(212,150,173,0.55)]',
-              offline ? 'border-line-2 bg-panel-2' : phase === 'idle' ? 'border-accent-4 bg-accent-5' : 'border-accent-1 bg-accent-2',
+              'absolute inset-0 rounded-full border-2 border-white bg-[#f0a020] shadow-[0_0_0_3px_rgba(240,160,32,0.45),0_0_18px_rgba(240,160,32,0.9)]',
+              !offline && phase !== 'idle' && 'bg-accent-2',
             )}
           />
         </div>

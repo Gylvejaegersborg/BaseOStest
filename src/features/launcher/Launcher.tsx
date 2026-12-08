@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn'
 import { subscribeToVoice } from '@/features/voice/voiceClient'
 import { HudChat } from '@/features/hud/HudChat'
 import { HudDot } from '@/features/hud/HudDot'
-import { dotWindowOn, hideShellWindow, inShell, showShellMode } from '@/features/hud/shell'
+import { dotWindowOn, hideShellWindow, inShell, openShellRouteInBrowser, setShellDotMode, showShellMode } from '@/features/hud/shell'
 import { useHud } from '@/features/hud/useHud'
 import { runningTimerResults } from './commands'
 import { allEntries, askResult, search } from './rank'
@@ -151,7 +151,13 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
       close,
       navigate: (to) => {
         navigate(to)
-        close()
+        // BaseSpace mini-HUD pages share this webview with the launcher. Keep it open;
+        // Alt+B can then return to the launcher without a hide/show navigation race.
+        if (!shell) close()
+      },
+      openInBrowser: (to) => {
+        if (shell) void openShellRouteInBrowser(to)
+        else window.open(to, '_blank', 'noopener,noreferrer')
       },
       copy: (text) => {
         navigator.clipboard?.writeText(text).then(
@@ -170,14 +176,21 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
         setExpanded(false)
       },
     }),
-    [close, navigate, flash],
+    [close, navigate, flash, shell],
   )
 
   const setMode = useCallback(
     (m: LauncherMode) => {
       // In the shell the dot has its own window: "Dot" turns it on or off, and this window stays as it was.
       if (shell && m === 'dot') {
-        void showShellMode('dot')
+        void (async () => {
+          try {
+            await setShellDotMode(true)
+            await hideShellWindow()
+          } catch (error) {
+            flash(`Couldn't show the HUD dot: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        })()
         return
       }
       setModeState(m)
@@ -259,7 +272,7 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
 
   useEffect(() => {
     if (!liveTimers.some((t) => t.endsAt !== null)) return
-    const tick = window.setInterval(() => {
+    const tick = () => {
       const now = Date.now()
       for (const t of timers.get().list) {
         if (t.endsAt !== null && remainingOf(t, now) <= 0) {
@@ -269,8 +282,15 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
           notify(`${t.label} is done`)
         }
       }
-    }, 500)
-    return () => window.clearInterval(tick)
+    }
+    const interval = window.setInterval(tick, 500)
+    window.addEventListener('focus', tick)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', tick)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [liveTimers, flash])
 
   // ── running a result ─────────────────────────────────────────────────
@@ -284,7 +304,8 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
       if (!action) return
       recordPick(query, r.id)
       const keep = action.run(ctx)
-      if (keep !== 'keep-open' && r.commandId !== 'ask') close()
+      const isMiniBaseSpaceNavigation = shell && r.commandId.startsWith('page:')
+      if (keep !== 'keep-open' && r.commandId !== 'ask' && !isMiniBaseSpaceNavigation) close()
       else setStrip(null)
     },
     [ctx, query, close],
@@ -405,7 +426,7 @@ export function Launcher({ shell = false }: { shell?: boolean } = {}) {
               transition={spring}
               // In the shell the window's edge would cut the big shadow off into a grey box: a small one fits inside.
               className={cn(
-                'hud-corners relative overflow-hidden rounded-xl border border-line-2 bg-panel/95 text-accent-3 backdrop-blur-md',
+                'hud-corners relative overflow-hidden rounded-xl border border-line-2 bg-panel text-accent-3 backdrop-blur-md',
                 shell ? 'shadow-[0_6px_18px_rgba(0,0,0,0.45)]' : 'shadow-[0_24px_64px_rgba(0,0,0,0.6)]',
               )}
               style={{ borderRadius: 12 }}

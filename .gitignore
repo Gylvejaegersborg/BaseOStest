@@ -7,3 +7,7 @@ dist-ssr
 *.log
 *.tsbuildinfo
 __pycache__/
+
+# Local runtime state can contain gateway credentials and private conversations.
+/data/
+.claude/launch.json

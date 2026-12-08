@@ -136,6 +136,24 @@ export function ConversationPane({
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-1.5 text-[10px] text-dim">
+        <span className="rounded-full border border-line bg-panel-2 px-2 py-0.5">Spark-X2.6-4B · Slot 0</span>
+        <span className="max-w-48 truncate" title={chat.streamStatus}>{chat.streamStatus}</span>
+        <div className="ml-auto flex items-center gap-1 rounded-full border border-line p-0.5" aria-label="Reasoning depth">
+          {(['fast', 'deep'] as const).map((mode) => (
+            <button key={mode} type="button" onClick={() => chat.setThinkingMode(mode)} aria-pressed={chat.thinkingMode === mode}
+              className={cn('rounded-full px-2 py-0.5 capitalize', chat.thinkingMode === mode ? 'bg-accent/15 text-accent' : 'hover:text-text')}>
+              {mode}
+            </button>
+          ))}
+        </div>
+        {chat.contextState && (
+          <span className="max-w-56 truncate rounded-full border border-line px-2 py-0.5" title={chat.contextState.ocrSnippet || 'OCR unavailable'}>
+            {chat.contextState.activeApp || 'Desktop'}{chat.contextState.ocrSnippet ? ' · OCR ready' : ' · OCR empty'}
+          </span>
+        )}
+      </div>
+
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {chat.messages.length === 0 && !notReady && (
           <p className="text-center text-xs text-dim">Session open. Type a message to start.</p>
@@ -143,6 +161,27 @@ export function ConversationPane({
         {chat.messages.map((m) => (
           <MessageRow key={m.id} msg={m} agentColor={agent.color} agentName={agent.name} onSendToNotes={sendToNotes} onShowApproval={onShowApproval} />
         ))}
+        {chat.thinkingTrace && (
+          <details className="ml-10 rounded-control border border-line px-3 py-2 text-[11px] text-dim">
+            <summary className="cursor-pointer select-none">Reasoning trace</summary>
+            <pre className="mt-2 whitespace-pre-wrap font-mono">{chat.thinkingTrace}</pre>
+          </details>
+        )}
+        {chat.uiSpec && isValidOpenUiResponse(chat.uiSpec) && (
+          <div className="ml-10 max-w-[92%]"><OpenUiMessage text={chat.uiSpec} streaming={false} /></div>
+        )}
+        {chat.approvalRequired && (
+          <div className="ml-10 rounded-control border border-amber/40 bg-amber/5 p-3 text-xs">
+            <div className="font-medium text-text">Approval required · {chat.approvalRequired.toolName}</div>
+            <p className="mt-1 text-dim">{chat.approvalRequired.reason}</p>
+            <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap text-[10px] text-dim">{JSON.stringify(chat.approvalRequired.args, null, 2)}</pre>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => void chat.resolveInlineApproval(chat.approvalRequired!.approvalId, 'approve')} className="rounded-control border border-neon-green/40 px-2 py-1 text-neon-green hover:bg-neon-green/10">Approve Once</button>
+              <button type="button" onClick={() => void chat.resolveInlineApproval(chat.approvalRequired!.approvalId, 'approve', 'tool')} className="rounded-control border border-line px-2 py-1 text-text hover:bg-panel-2">Always Allow</button>
+              <button type="button" onClick={() => void chat.resolveInlineApproval(chat.approvalRequired!.approvalId, 'reject')} className="rounded-control border border-danger/40 px-2 py-1 text-danger hover:bg-danger/10">Reject</button>
+            </div>
+          </div>
+        )}
         {chat.streaming && chat.streamingText && (
           openUiMode && isValidOpenUiResponse(chat.streamingText)
             ? (
